@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ENG-042 Digital Twin Monitor</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<!-- Header -->
+<header class="header">
+  <div class="logo-icon">📡</div>
+  <div class="header-brand">
+    <h1>ENG-042 Digital Twin Monitor</h1>
+    <span class="sub">NASA CMAPSS · Turbofan Engine · HPC Degradation Mode</span>
+  </div>
+  <div class="header-meta">
+    <div class="cycle-display">
+      Cycle <span id="cycle-val">0</span> / <span id="cycle-max">192</span>
+    </div>
+    <div class="health-badge nominal" id="health-badge">
+      <div class="health-dot"></div>
+      <span id="health-label">NOMINAL</span>
+    </div>
+    <button class="btn btn-key" id="btn-key" title="Set your Anthropic API key">
+      <span class="key-icon">🔑</span>
+      <span class="key-label">Set Key</span>
+      <span class="key-dot" id="key-dot"></span>
+    </button>
+    <button class="btn btn-about" id="btn-about" title="About this project">?</button>
+  </div>
+</header>
+
+<!-- Controls -->
+<div class="controls">
+  <div class="controls-group">
+    <button class="btn btn-primary" id="btn-play">▶ Start</button>
+    <button class="btn" id="btn-pause" disabled>⏸ Pause</button>
+    <button class="btn" id="btn-reset">↺ Reset</button>
+  </div>
+  <div class="controls-group">
+    <span class="speed-label">Speed:</span>
+    <button class="btn speed-btn active" data-speed="1">1×</button>
+    <button class="btn speed-btn" data-speed="5">5×</button>
+    <button class="btn speed-btn" data-speed="20">20×</button>
+    <button class="btn speed-btn" data-speed="50">50×</button>
+  </div>
+  <div class="controls-group">
+    <button class="btn" id="btn-analyze">⚡ Analyze Now</button>
+    <span class="analyzing-spinner" id="analyzing-spinner">● Claude analyzing…</span>
+  </div>
+  <div class="controls-group">
+    <button class="btn btn-danger" id="btn-inject">☢ Inject Fault</button>
+  </div>
+</div>
+
+<!-- Main layout -->
+<div class="main">
+
+  <!-- Left: Sensor charts -->
+  <div class="charts-panel" id="charts-container">
+    <!-- Charts injected by dashboard.js -->
+  </div>
+
+  <!-- Right: AI commentary + work orders -->
+  <div class="right-panel">
+
+    <!-- AI Commentary -->
+    <div class="commentary">
+      <div class="panel-label">
+        <div class="panel-label-dot"></div>
+        AI Commentary
+      </div>
+      <div id="commentary-box" class="commentary-content">
+        <div class="commentary-meta" id="commentary-meta"></div>
+        <div class="commentary-reasoning" id="commentary-reasoning">
+          Waiting for stream to start. Click ▶ Start to begin monitoring.
+        </div>
+      </div>
+    </div>
+
+    <!-- Work Orders -->
+    <div class="workorders-panel">
+      <div class="panel-label">
+        <div class="panel-label-dot"></div>
+        Work Orders
+      </div>
+      <div class="workorders-list" id="wo-list">
+        <div class="empty-state" id="wo-empty">
+          No anomalies detected yet.<br>Start streaming to begin monitoring.
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Inject Fault Modal -->
+<div class="modal-overlay" id="inject-modal">
+  <div class="modal">
+    <h3>☢ Inject Sensor Fault</h3>
+    <p class="modal-sub">Spike a sensor to demonstrate real-time anomaly detection. Claude will detect the fault within the next analysis window.</p>
+
+    <div class="form-row">
+      <label class="form-label">Target sensor</label>
+      <select id="sensor-select">
+        <option value="T50">T50 — LPT Outlet Temperature (primary indicator)</option>
+        <option value="T30">T30 — HPC Outlet Temperature</option>
+        <option value="Ps30">Ps30 — HPC Static Pressure</option>
+        <option value="phi">phi — Fuel Flow Ratio</option>
+        <option value="W32">W32 — LPT Coolant Bleed</option>
+      </select>
+    </div>
+
+    <div class="form-row">
+      <label class="form-label">Spike magnitude</label>
+      <div class="range-row">
+        <input type="range" id="magnitude-slider" min="1.03" max="1.15" step="0.01" value="1.07" />
+        <span class="range-val" id="magnitude-display">+7%</span>
+      </div>
+    </div>
+
+    <div class="form-row">
+      <label class="form-label">Duration</label>
+      <select id="duration-select">
+        <option value="3">3 cycles</option>
+        <option value="5" selected>5 cycles</option>
+        <option value="10">10 cycles</option>
+        <option value="15">15 cycles</option>
+      </select>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn" id="btn-inject-cancel">Cancel</button>
+      <button class="btn btn-danger" id="btn-inject-execute">Execute Injection</button>
+    </div>
+  </div>
+</div>
+
+<!-- BYOK Modal -->
+<div class="modal-overlay" id="key-modal">
+  <div class="modal">
+    <h3>🔑 Set Anthropic API Key</h3>
+    <p class="modal-sub">Provide your own key so the demo runs against your account. The key is held in server memory only and cleared on restart.</p>
+
+    <div class="form-row">
+      <label class="form-label">API Key</label>
+      <input type="password" id="api-key-input" placeholder="sk-ant-api03-…" autocomplete="off" spellcheck="false" />
+    </div>
+
+    <div class="key-status" id="key-status"></div>
+
+    <div class="modal-actions">
+      <button class="btn" id="btn-key-cancel">Cancel</button>
+      <button class="btn" id="btn-key-clear">Clear Key</button>
+      <button class="btn btn-primary" id="btn-key-save">Save Key</button>
+    </div>
+  </div>
+</div>
+
+<!-- About Modal -->
+<div class="modal-overlay" id="about-modal">
+  <div class="modal about-modal">
+  <div class="about-modal-body">
+    <h3>📡 Digital Twin Anomaly Monitor</h3>
+    <p class="modal-sub">A real-time AI reasoning layer for industrial asset health — built on NASA CMAPSS turbofan data.</p>
+
+    <div class="about-section">
+      <h4>What is this?</h4>
+      <p>
+        A <strong>digital twin</strong> is a live virtual model of a physical asset — a machine, turbine, or production line — that mirrors its real-world counterpart through continuous sensor readings. This dashboard is the <strong>reasoning layer</strong> on top of that twin: instead of just collecting data, it tells you what the data means, how urgent it is, and what to do next.
+      </p>
+      <p>
+        The system streams sensor telemetry from a simulated turbofan engine (NASA CMAPSS dataset — the standard benchmark in predictive maintenance research). Every 20 cycles, <strong>Claude</strong> analyzes a rolling window of readings, classifies any anomaly, estimates how many cycles remain before failure (<strong>RUL — Remaining Useful Life</strong>), and generates a structured maintenance work order. You can also inject artificial sensor faults to see the detection loop in action in real time.
+      </p>
+      <p>
+        The target users are <strong>plant engineers, maintenance planners, and reliability teams</strong> at companies running expensive rotating equipment — aircraft engines, industrial compressors, CNC machines, wind turbines, HVAC chillers. Unplanned downtime in manufacturing costs $22k–$50k per hour. This system turns reactive "fix it when it breaks" into predictive "act before it fails."
+      </p>
+    </div>
+
+    <div class="about-section">
+      <h4>AI Commentary vs. Work Orders</h4>
+      <p>
+        <strong>AI Commentary</strong> is Claude's reasoning log — what patterns it noticed, why it classified the anomaly a certain way, and what it's watching next. This is the transparency layer: unlike a black-box alert, you can read exactly what the model saw.
+      </p>
+      <p>
+        <strong>Work Orders</strong> are the structured operational output — formatted to feed directly into a CMMS (Computerized Maintenance Management System) like SAP PM or IBM Maximo. Each includes anomaly type, severity, affected sensors, a specific recommended action, RUL estimate, and confidence score.
+      </p>
+    </div>
+
+    <div class="about-section">
+      <h4>Generalizing to other assets</h4>
+      <p>The NASA CMAPSS file is a stand-in for any live sensor source. The architecture is fully data-agnostic — only three things change when you point it at a different asset:</p>
+      <ul class="about-ul">
+        <li><strong>simulator.py</strong> — replace the CSV reader with a live OPC-UA, MQTT, Kafka, or REST source and remap the column indices (~5 lines)</li>
+        <li><strong>analyzer.py</strong> — update the asset context paragraph with the new sensor baselines, known fault modes, and expected degradation signatures</li>
+        <li><strong>dashboard.js</strong> — update the <code>SENSORS</code> array with new sensor keys, labels, and descriptions</li>
+      </ul>
+      <p style="margin-top:10px;">The same pattern works for:</p>
+      <div style="margin-top:6px;">
+        <span class="about-tag">CNC machine vibration</span>
+        <span class="about-tag">Wind turbine gearbox</span>
+        <span class="about-tag">HVAC chiller health</span>
+        <span class="about-tag">Industrial compressors</span>
+        <span class="about-tag">EV battery state</span>
+        <span class="about-tag">Semiconductor fab equipment</span>
+      </div>
+    </div>
+
+    <div class="about-section">
+      <h4>Architecture</h4>
+      <div class="about-arch">NASA CMAPSS CSV  →  Stream Simulator  →  FastAPI SSE /stream
+         ↓
+  Window Buffer (last 30 cycles)
+         ↓
+  Claude (claude-sonnet-4-6) — tool_use for structured output
+    Anomaly type · Severity · Affected sensors
+    RUL estimate · Recommended action · Confidence
+         ↓
+  SSE broadcast  →  Browser dashboard
+    Live charts · AI Commentary · Work Orders</div>
+    </div>
+
+  </div><!-- end about-modal-body -->
+  <div class="about-modal-footer">
+    <button class="btn btn-primary" id="btn-about-close" style="padding:6px 24px;">Close</button>
+  </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script src="dashboard.js"></script>
+</body>
+</html>
